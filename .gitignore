@@ -1,4 +1,6 @@
-build/*
-mnt/*
-output/*
-archriscv-20210601.tar.zst
+/build/
+/out/
+*.tar.zst
+*.img
+*.img.zst
+*.dd

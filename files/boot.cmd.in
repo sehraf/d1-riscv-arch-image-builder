@@ -1,0 +1,59 @@
+# U-Boot boot script for Arch Linux on the Allwinner D1 (@DEVICE_TREE@).
+#
+# After editing, regenerate boot.scr with (package uboot-tools):
+#   mkimage -A riscv -O linux -T script -C none -d /boot/boot.cmd /boot/boot.scr
+
+# zswap (on by default in Arch's kernel) would compress pages a second time in
+# front of the zram swap, costing RAM and CPU on a 512 MiB single-core board
+setenv bootargs "console=ttyS0,115200n8 earlycon=sbi root=LABEL=root rootwait rw zswap.enabled=0"
+setenv fdtfile "dtbs/allwinner/@DEVICE_TREE@.dtb"
+
+# U-Boot's default load addresses are too tight for a distribution kernel
+setenv kernel_addr_r      @KERNEL_ADDR_R@
+setenv fdt_addr_r         @FDT_ADDR_R@
+setenv ramdisk_addr_r     @RAMDISK_ADDR_R@
+setenv kernel_comp_addr_r @KERNEL_COMP_ADDR_R@
+setenv kernel_comp_size   @KERNEL_COMP_SIZE@
+# use FDT and initramfs where they were loaded, do not relocate them
+setenv fdt_high   0xffffffffffffffff
+setenv initrd_high 0xffffffffffffffff
+
+# set by distro_bootcmd, defaults for running this script by hand
+if test -z "${devtype}"; then setenv devtype mmc; fi
+if test -z "${devnum}"; then setenv devnum 0; fi
+if test -z "${distro_bootpart}"; then setenv distro_bootpart 1; fi
+
+echo "Loading Arch Linux from ${devtype} ${devnum}:${distro_bootpart} ..."
+load ${devtype} ${devnum}:${distro_bootpart} ${kernel_addr_r} vmlinuz-linux
+load ${devtype} ${devnum}:${distro_bootpart} ${fdt_addr_r} ${fdtfile}
+load ${devtype} ${devnum}:${distro_bootpart} ${ramdisk_addr_r} initramfs-linux.img
+setenv ramdisk_size ${filesize}
+
+# Fixups for the kernel's device tree, generated for this board by the image
+# builder. Some room is needed for the properties added below.
+fdt addr ${fdt_addr_r}
+fdt resize 1024
+
+# --- SERIAL_FIXUP_BEGIN ---
+# Only UART0 has a serial alias. The pins of all UARTs depend on a regulator
+# that Arch builds as a module, so the UARTs are probed late and in random
+# order, and a UART without alias takes the first free line, ttyS0, whenever
+# it wins: the console then goes to the wrong UART and the board looks hung.
+# Pin every enabled UART to the line of its hardware number.
+@SERIAL_ALIASES@
+# --- SERIAL_FIXUP_END ---
+
+# --- WIFI_FIXUP_BEGIN ---
+# Linux 6.13 - 7.3 hands a single reset-gpios of mmc-pwrseq-simple to the
+# reset-gpio driver, which only supports #gpio-cells = 2. Allwinner uses 3,
+# so the power sequence fails and the SDIO WiFi never shows up. Drop the
+# reset line and take the chip out of reset here; Linux leaves the unclaimed
+# pin alone. (A gpio-hog does not work: 7.3 reads the first cell of a hog as
+# the line offset, which is the bank on Allwinner, and pinctrl fails to probe.)
+# Fixed in 7.4 by 586a87701101 ("reset: core: honour optional resets when the
+# GPIO fallback returns -ENOENT"); this block can go once 7.4 is in Arch.
+fdt rm /wifi-pwrseq reset-gpios
+gpio @WIFI_GPIO_ACTION@ @WIFI_GPIO@
+# --- WIFI_FIXUP_END ---
+
+booti ${kernel_addr_r} ${ramdisk_addr_r}:${ramdisk_size} ${fdt_addr_r}

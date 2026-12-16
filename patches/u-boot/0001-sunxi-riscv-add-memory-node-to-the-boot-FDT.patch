@@ -1,0 +1,20 @@
+diff --git a/board/sunxi/board-riscv.c b/board/sunxi/board-riscv.c
+index aaa445ee..3a3d2333 100644
+--- a/board/sunxi/board-riscv.c
++++ b/board/sunxi/board-riscv.c
+@@ -605,6 +605,15 @@ int ft_board_setup(void *blob, struct bd_info *bd)
+ 	setup_environment(blob);
+ 	fdt_fixup_ethernet(blob);
+ 
++	/*
++	 * Only the SPL adds the memory node, and only to U-Boot's own FDT.
++	 * A FDT loaded from disk (e.g. the one shipped with the kernel) has
++	 * none, so add it here like arch_fixup_fdt() does on ARM.
++	 */
++	r = fdt_fixup_memory(blob, bd->bi_dram[0].start, bd->bi_dram[0].size);
++	if (r)
++		return r;
++
+ 	bluetooth_dt_fixup(blob);
+ 
+ #ifdef CONFIG_VIDEO_DT_SIMPLEFB

@@ -1,0 +1,10 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/modules/*/dtb/*
+
+[Action]
+Description = Copying device trees to /boot/dtbs for U-Boot...
+When = PostTransaction
+Exec = /usr/local/bin/d1-dtb-sync

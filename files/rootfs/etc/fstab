@@ -1,0 +1,3 @@
+# <device>   <dir>   <type>  <options>                                   <dump> <pass>
+LABEL=root   /       ext4    rw,relatime,x-systemd.growfs                0      1
+LABEL=BOOT   /boot   vfat    rw,relatime,fmask=0022,dmask=0022,errors=remount-ro  0  2
