@@ -10,7 +10,7 @@ Builds a bootable, network-ready [Arch Linux RISC-V](https://archriscv.felixc.at
 
 Find **prebuilt images** under [Releases](https://github.com/sehraf/d1-riscv-arch-image-builder/releases).
 
-> This project is not actively maintained. Images are built on demand, not regularly. Since the kernel and all packages come from Arch, an older image is still a fine starting point: run `pacman -Syu`.
+> **Status:** this project is not maintained. The rewrite in December 2026 was a one-off refresh, tested on a Lichee RV Dock; it may well stay the last one. Issues and pull requests can go unanswered for a long time. Since the kernel and all packages come from Arch, an older image is still a fine starting point: run `pacman -Syu`.
 
 ## Quick start
 
@@ -131,6 +131,7 @@ Special thanks to **smaeul** for all the D1 work, and to the Arch Linux RISC-V p
 ## History
 
 - **12.2026:** Rewrite. Arch's repo kernel instead of a custom build, mainline WiFi, `boot.scr` with its own memory layout, image creation without loop devices, a CI that runs the same build script as local builds, and manual releases.
+- **2024–2025:** Building on Debian ([#34](https://github.com/sehraf/d1-riscv-arch-image-builder/pull/34)) and updated upstreams ([#36](https://github.com/sehraf/d1-riscv-arch-image-builder/pull/36)). Thanks to NekoRouter and Bram Oosterlynck! The rewrite replaced both, but they kept the old scripts working in the meantime.
 - **07.2023:** Mainline kernel 6.4 fully supports the D1, OpenSBI 1.3.
 - **11.2022:** U-Boot without boot0, WiFi working again.
 - **2022:** First versions, based on smaeul's kernel/U-Boot branches and the out-of-tree rtl8723ds driver.
