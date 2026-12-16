@@ -1,0 +1,114 @@
+name: Build image
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      device_tree:
+        description: Device tree of the board (see consts.sh)
+        default: sun20i-d1-lichee-rv-dock
+      release:
+        description: Publish the image as a GitHub release
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEVICE_TREE: ${{ inputs.device_tree || 'sun20i-d1-lichee-rv-dock' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck -x -P SCRIPTDIR build.sh flash.sh consts.sh scripts/*.sh files/rootfs/usr/local/bin/d1-dtb-sync
+
+  uboot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # U-Boot is pinned and rarely changes, rebuild only when its inputs do
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: out/u-boot-sunxi-with-spl-*.bin
+          key: uboot-${{ env.DEVICE_TREE }}-${{ hashFiles('consts.sh', 'scripts/common.sh', 'scripts/build-uboot.sh', 'build.sh', 'patches/u-boot/*') }}
+      - name: Build U-Boot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./build.sh uboot
+      - uses: actions/upload-artifact@v7
+        with:
+          name: uboot
+          path: out/u-boot-sunxi-with-spl-*.bin
+          if-no-files-found: error
+
+  image:
+    needs: [lint, uboot]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: riscv64
+      - uses: actions/download-artifact@v8
+        with:
+          name: uboot
+          path: out
+      - uses: actions/cache@v6
+        with:
+          path: build/dl
+          key: downloads-${{ hashFiles('consts.sh') }}
+      - name: Build rootfs and image
+        run: ./build.sh all
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: |
+            out/*.img.zst
+            out/*.img.zst.sha256
+            out/*.manifest.txt
+            out/u-boot-sunxi-with-spl-*.bin
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    needs: image
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          image="$(basename dist/*.img.zst .img.zst)"
+          # manual releases: the run number keeps two releases of one day apart
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then tag="${GITHUB_REF_NAME}"; else tag="${image}-r${GITHUB_RUN_NUMBER}"; fi
+          {
+            echo '```'
+            sed '/^Installed packages:/,$d' dist/*.manifest.txt
+            echo '```'
+            echo
+            echo 'Flash with `./flash.sh '"${image}"'.img.zst /dev/sdX` or `zstdcat '"${image}"'.img.zst | sudo dd of=/dev/sdX bs=4M conv=fsync`.'
+            echo 'Login: `root` / `archriscv`. See the README for first steps.'
+          } > notes.md
+          gh release create "${tag}" dist/* --target "${GITHUB_SHA}" --title "${image}" --notes-file notes.md

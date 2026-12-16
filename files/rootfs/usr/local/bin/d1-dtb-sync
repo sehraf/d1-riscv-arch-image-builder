@@ -1,0 +1,28 @@
+#!/bin/sh
+# Copy the device trees of the 'linux' kernel to /boot/dtbs, where U-Boot
+# (boot.scr) loads them from. Called by /etc/pacman.d/hooks/95-d1-dtb.hook.
+set -eu
+
+src=''
+for pkgbase in /usr/lib/modules/*/pkgbase; do
+    [ -f "${pkgbase}" ] && [ "$(cat "${pkgbase}")" = linux ] || continue
+    src="$(dirname "${pkgbase}")/dtb"
+done
+if [ ! -d "${src}" ]; then
+    echo "d1-dtb-sync: no device trees of package 'linux' found" >&2
+    exit 1
+fi
+
+# /boot is FAT: no atomic directory swap. Write the new set completely first,
+# then swap with two renames and keep the previous set as dtbs.old (until the
+# next run). A power loss leaves at worst a gap of one rename in which
+# boot.scr finds no dtbs/, with the complete previous set in dtbs.old.
+rm -rf /boot/dtbs.new
+cp -R "${src}" /boot/dtbs.new
+sync -f /boot
+rm -rf /boot/dtbs.old
+if [ -e /boot/dtbs ]; then
+    mv /boot/dtbs /boot/dtbs.old
+fi
+mv /boot/dtbs.new /boot/dtbs
+sync -f /boot

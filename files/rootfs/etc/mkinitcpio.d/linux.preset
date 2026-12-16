@@ -1,0 +1,13 @@
+# mkinitcpio preset file for the 'linux' package
+#
+# Only the default image is built: U-Boot's boot.scr has no menu to select a
+# fallback image, and it would only take time and space on /boot.
+
+#ALL_config="/etc/mkinitcpio.conf"
+ALL_kver="/boot/vmlinuz-linux"
+
+PRESETS=('default')
+
+#default_config="/etc/mkinitcpio.conf"
+default_image="/boot/initramfs-linux.img"
+#default_options=""
